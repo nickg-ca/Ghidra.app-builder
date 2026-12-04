@@ -421,7 +421,7 @@ impl GhidraMcpServer {
                 .get("error")
                 .and_then(|v| v.as_str())
                 .unwrap_or("Unknown bridge error");
-            return Ok(CallToolResult::error(vec![Content::text(error_msg)]));
+            return Ok(CallToolResult::error(vec![ContentBlock::text(error_msg)]));
         }
 
         // Remove control fields, return the rest as formatted text
@@ -431,7 +431,7 @@ impl GhidraMcpServer {
             obj.remove("ok");
         }
         let text = serde_json::to_string_pretty(&display).unwrap_or_default();
-        Ok(CallToolResult::success(vec![Content::text(text)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
     async fn gen_session_id(&self) -> String {
@@ -489,7 +489,7 @@ impl GhidraMcpServer {
                 let status = task.status.lock().await;
                 match &*status {
                     ImportStatus::Running => {
-                        return Ok(CallToolResult::success(vec![Content::text(format!(
+                        return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                             "Import already running for project '{}'. Use ghidra_import_status to check progress.",
                             project_name
                         ))]));
@@ -559,7 +559,7 @@ impl GhidraMcpServer {
             let _ = pdir;
         });
 
-        Ok(CallToolResult::success(vec![Content::text(format!(
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "Import started for '{}' in background.\n\
              Binary: {}\n\
              Project: {}/{}\n\
@@ -585,7 +585,7 @@ impl GhidraMcpServer {
         let imports = self.imports.lock().await;
 
         if imports.is_empty() {
-            return Ok(CallToolResult::success(vec![Content::text(
+            return Ok(CallToolResult::success(vec![ContentBlock::text(
                 "No import operations tracked.",
             )]));
         }
@@ -608,7 +608,7 @@ impl GhidraMcpServer {
             ));
         }
 
-        Ok(CallToolResult::success(vec![Content::text(text)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
     /// Open an already-analyzed program from a Ghidra project, starting a persistent
@@ -673,7 +673,7 @@ impl GhidraMcpServer {
 
         self.sessions.lock().await.insert(session_id.clone(), session);
 
-        Ok(CallToolResult::success(vec![Content::text(format!(
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "Session '{}' opened for project '{}'.\nAll query and mutation tools are now available.",
             session_id, params.project_name
         ))]))
@@ -684,7 +684,7 @@ impl GhidraMcpServer {
     async fn ghidra_sessions(&self) -> Result<CallToolResult, McpError> {
         let sessions = self.sessions.lock().await;
         if sessions.is_empty() {
-            return Ok(CallToolResult::success(vec![Content::text(
+            return Ok(CallToolResult::success(vec![ContentBlock::text(
                 "No active sessions.",
             )]));
         }
@@ -695,7 +695,7 @@ impl GhidraMcpServer {
                 id, session.project_dir.display(), session.project_name, session.program_name
             ));
         }
-        Ok(CallToolResult::success(vec![Content::text(text)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
     /// Close a Ghidra bridge session, saving changes and freeing memory.
@@ -717,7 +717,7 @@ impl GhidraMcpServer {
                 .send_command("shutdown", serde_json::json!({}))
                 .await;
             let _ = session.child.kill().await;
-            Ok(CallToolResult::success(vec![Content::text(format!(
+            Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "Session '{}' closed.",
                 sid
             ))]))
@@ -741,7 +741,7 @@ impl GhidraMcpServer {
             .unwrap_or_else(|| self.ghidra.default_project_dir.clone());
 
         if !dir.exists() {
-            return Ok(CallToolResult::success(vec![Content::text(format!(
+            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "Project directory does not exist: {}",
                 dir.display()
             ))]));
@@ -767,7 +767,7 @@ impl GhidraMcpServer {
         }
 
         if projects.is_empty() {
-            Ok(CallToolResult::success(vec![Content::text(format!(
+            Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "No Ghidra projects found in {}",
                 dir.display()
             ))]))
@@ -777,7 +777,7 @@ impl GhidraMcpServer {
                 .map(|p| format!("- {} (in {})", p, dir.display()))
                 .collect::<Vec<_>>()
                 .join("\n");
-            Ok(CallToolResult::success(vec![Content::text(text)]))
+            Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
         }
     }
 
@@ -1164,21 +1164,13 @@ impl GhidraMcpServer {
 #[tool_handler]
 impl ServerHandler for GhidraMcpServer {
     fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            protocol_version: ProtocolVersion::default(),
-            capabilities: ServerCapabilities::builder()
-                .enable_tools()
-                .build(),
-            server_info: Implementation {
-                name: "ghidra-mcp".to_string(),
-                title: Some("Ghidra MCP Server".to_string()),
-                version: env!("CARGO_PKG_VERSION").to_string(),
-                description: Some("AI-controlled Ghidra reverse engineering".to_string()),
-                icons: None,
-                website_url: None,
-            },
-            instructions: Some(INSTRUCTIONS.to_string()),
-        }
+        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(
+                Implementation::new("ghidra-mcp", env!("CARGO_PKG_VERSION"))
+                    .with_title("Ghidra MCP Server")
+                    .with_description("AI-controlled Ghidra reverse engineering"),
+            )
+            .with_instructions(INSTRUCTIONS)
     }
 }
 
